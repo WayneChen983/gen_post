@@ -63,12 +63,30 @@ def prepare_dataset(source_dir, training_root, concept_name="food_style"):
     
     print(f"Found {len(image_files)} images to process")
     
+    # Try to load existing descriptions
+    descriptions = {}
+    json_path = os.path.join(source_dir, "descriptions.json")
+    if os.path.exists(json_path):
+        try:
+            with open(json_path, "r", encoding="utf-8") as f:
+                descriptions = json.load(f)
+            print(f"Loaded {len(descriptions)} descriptions from JSON")
+        except Exception as e:
+            print(f"Error loading descriptions.json: {e}")
+
     for img_path in image_files:
         filename = os.path.basename(img_path)
         dest_path = os.path.join(img_dir, filename)
         shutil.copy2(img_path, dest_path)
         
-        caption = generate_caption_gemini(img_path)
+        # Check if we have a pre-generated caption
+        caption = descriptions.get(filename)
+        
+        # Fallback to Gemini if not found
+        if not caption:
+             print(f"Generating caption for {filename}...")
+             caption = generate_caption_gemini(img_path)
+        
         txt_path = os.path.splitext(dest_path)[0] + ".txt"
         with open(txt_path, "w", encoding="utf-8") as f:
             f.write(caption)
@@ -204,20 +222,40 @@ def generate_images(prompts, lora_path, output_dir):
         }
         
         try:
+            print(f"Queueing prompt for seed {seed}...")
             response = queue_comfy_prompt(workflow)
+            if 'prompt_id' not in response:
+                print(f"Error queueing prompt: {response}")
+                continue
+                
             prompt_id = response['prompt_id']
+            print(f"Prompt ID: {prompt_id}, waiting for generation...")
             
+            start_time = time.time()
             while True:
+                # Timeout after 60 seconds per image
+                if time.time() - start_time > 120:
+                     print(f"Timeout waiting for prompt {prompt_id}")
+                     break
+                     
                 history = get_comfy_history(prompt_id)
                 if prompt_id in history:
+                    print(f"Generation complete for {prompt_id}")
                     # Find output filename
                     outputs = history[prompt_id]['outputs']['9']['images']
                     for img in outputs:
                         fname = img['filename']
-                        generated_files.append(os.path.join("/home/bl515-01/ComfyUI/output", fname))
+                        full_path = os.path.join("/home/bl515-01/ComfyUI/output", fname)
+                        print(f"Generated file: {full_path}")
+                        generated_files.append(full_path)
                     break
                 time.sleep(1)
         except Exception as e:
             print(f"Gen error: {e}")
+            import traceback
+            traceback.print_exc()
             
+    if not generated_files:
+        print("Warning: No images were generated successfully.")
+        
     return generated_files

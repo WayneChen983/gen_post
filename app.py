@@ -87,10 +87,14 @@ with col2:
             
             # Display Images
             st.markdown("### 🖼️ Generated Visuals")
-            img_cols = st.columns(len(generated_images))
-            for idx, img_path in enumerate(generated_images):
-                with img_cols[idx]:
-                    st.image(img_path, caption=f"Image {idx+1}", use_column_width=True)
+            
+            if not generated_images:
+                st.error("⚠️ No images were generated. This suggests an issue with the generation process.")
+            else:
+                img_cols = st.columns(len(generated_images))
+                for idx, img_path in enumerate(generated_images):
+                    with img_cols[idx]:
+                        st.image(img_path, caption=f"Image {idx+1}", use_column_width=True)
                     
         except Exception as e:
             status_container.error(f"An error occurred: {str(e)}")
